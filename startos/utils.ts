@@ -52,12 +52,27 @@ export function isNonPublicIpv4(ip: string): boolean {
 export type PortExposure = {
   /** Public IPv4 addresses the user enabled on this binding, deduplicated. */
   ipv4: string[]
-  ipv6: boolean
+  /** Public IPv6 addresses on a gateway that also publishes one of `ipv4`, deduplicated. */
+  ipv6: string[]
+  /** Public IPv6 addresses on every other gateway. */
+  otherIpv6: string[]
   /** External port StartOS assigned to the binding. */
   assignedPort: number | null
 }
 
-const none: PortExposure = { ipv4: [], ipv6: false, assignedPort: null }
+const none: PortExposure = {
+  ipv4: [],
+  ipv6: [],
+  otherIpv6: [],
+  assignedPort: null,
+}
+
+const gatewayOf = (h: T.HostnameInfo) =>
+  'gateway' in h.metadata ? h.metadata.gateway : null
+
+const uniqueHosts = (hs: T.HostnameInfo[]) => [
+  ...new Set(hs.map((h) => h.hostname)),
+]
 
 function exposureOf(hostId: string, internalPort: number) {
   return (
@@ -75,13 +90,13 @@ function exposureOf(hostId: string, internalPort: number) {
         suffix: '',
       })
       .filter({ visibility: 'public' })
+    const v4 = publicAddrs.filter({ kind: 'ipv4' }).hostnames
+    const v4Gateways = new Set(v4.map(gatewayOf))
+    const v6 = publicAddrs.filter({ kind: 'ipv6' }).hostnames
     return {
-      ipv4: [
-        ...new Set(
-          publicAddrs.filter({ kind: 'ipv4' }).hostnames.map((h) => h.hostname),
-        ),
-      ],
-      ipv6: publicAddrs.filter({ kind: 'ipv6' }).hostnames.length > 0,
+      ipv4: uniqueHosts(v4),
+      ipv6: uniqueHosts(v6.filter((h) => v4Gateways.has(gatewayOf(h)))),
+      otherIpv6: uniqueHosts(v6.filter((h) => !v4Gateways.has(gatewayOf(h)))),
       assignedPort: binding.net.assignedPort ?? null,
     }
   }

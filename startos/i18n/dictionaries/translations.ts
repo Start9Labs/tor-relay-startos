@@ -95,6 +95,10 @@ export default {
     90: 'Puerta de enlace de salida',
     91: 'Tor se conecta a otros relés a través de la puerta de enlace en la que está publicada su dirección.',
     92: 'Tor se conecta a otros relés desde una dirección distinta de la que publica, lo que vincula ambas. Envía el tráfico de salida de Tor Relay por la puerta de enlace en la que está publicada su dirección.',
+    93: 'IPv6',
+    94: 'Tor publica ${ip} junto a su IPv4.',
+    95: 'Hay más de una IPv6 pública activada en la interfaz Tor ORPort (${ips}). Tor publica solo su IPv4 hasta que dejes una.',
+    96: 'La IPv6 pública activada en la interfaz Tor ORPort (${ips}) está en una puerta de enlace distinta de la de ${ip}. Tor publica solo su IPv4.',
   },
   de_DE: {
     0: 'Modus',
@@ -190,6 +194,10 @@ export default {
     90: 'Ausgehendes Gateway',
     91: 'Tor verbindet sich mit anderen Relays über das Gateway, auf dem seine Adresse veröffentlicht ist.',
     92: 'Tor verbindet sich mit anderen Relays von einer anderen Adresse als der, die es veröffentlicht, und verknüpft so beide. Leiten Sie den ausgehenden Datenverkehr von Tor Relay über das Gateway, auf dem seine Adresse veröffentlicht ist.',
+    93: 'IPv6',
+    94: 'Tor veröffentlicht ${ip} neben seiner IPv4.',
+    95: 'Auf der Schnittstelle Tor ORPort ist mehr als eine öffentliche IPv6 aktiviert (${ips}). Tor veröffentlicht nur seine IPv4, bis Sie eine einzige übrig lassen.',
+    96: 'Die auf der Schnittstelle Tor ORPort aktivierte öffentliche IPv6 (${ips}) liegt auf einem anderen Gateway als ${ip}. Tor veröffentlicht nur seine IPv4.',
   },
   pl_PL: {
     0: 'Tryb',
@@ -285,6 +293,10 @@ export default {
     90: 'Brama wychodząca',
     91: 'Tor łączy się z innymi przekaźnikami przez bramę, na której opublikowany jest jego adres.',
     92: 'Tor łączy się z innymi przekaźnikami z innego adresu niż ten, który publikuje, co wiąże oba adresy. Kieruj ruch wychodzący Tor Relay przez bramę, na której opublikowany jest jego adres.',
+    93: 'IPv6',
+    94: 'Tor publikuje ${ip} obok swojego IPv4.',
+    95: 'Na interfejsie Tor ORPort włączono więcej niż jeden publiczny adres IPv6 (${ips}). Tor publikuje tylko swój IPv4, dopóki nie zostawisz jednego.',
+    96: 'Publiczny adres IPv6 włączony na interfejsie Tor ORPort (${ips}) jest na innej bramie niż ${ip}. Tor publikuje tylko swój IPv4.',
   },
   fr_FR: {
     0: 'Mode',
@@ -380,5 +392,9 @@ export default {
     90: 'Passerelle sortante',
     91: 'Tor se connecte aux autres relais par la passerelle sur laquelle son adresse est publiée.',
     92: "Tor se connecte aux autres relais depuis une adresse différente de celle qu'il publie, ce qui relie les deux. Faites passer le trafic sortant de Tor Relay par la passerelle sur laquelle son adresse est publiée.",
+    93: 'IPv6',
+    94: 'Tor publie ${ip} à côté de son IPv4.',
+    95: "Plus d'une IPv6 publique est activée sur l'interface Tor ORPort (${ips}). Tor ne publie que son IPv4 tant que vous n'en gardez pas une seule.",
+    96: "L'IPv6 publique activée sur l'interface Tor ORPort (${ips}) est sur une passerelle différente de celle de ${ip}. Tor ne publie que son IPv4.",
   },
 } satisfies Record<string, LangDict>

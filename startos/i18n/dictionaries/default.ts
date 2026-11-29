@@ -94,6 +94,10 @@ const dict = {
   'Outbound Gateway': 90,
   'Tor connects to other relays through the gateway its address is published on.': 91,
   "Tor connects to other relays from a different address than the one it publishes, which links the two. Send Tor Relay's outbound traffic through the gateway its address is published on.": 92,
+  IPv6: 93,
+  'Tor publishes ${ip} beside its IPv4.': 94,
+  'More than one public IPv6 is enabled on the Tor ORPort interface (${ips}). Tor publishes only its IPv4 until you keep one.': 95,
+  'The public IPv6 enabled on the Tor ORPort interface (${ips}) is on a different gateway than ${ip}. Tor publishes only its IPv4.': 96,
 } as const
 
 /**

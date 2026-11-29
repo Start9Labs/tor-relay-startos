@@ -32,8 +32,8 @@ export type TorrcInput = {
   address: string
   /** External ORPort StartOS assigned; null or equal to `orPort` means 1:1. */
   assignedOrPort: number | null
-  /** A public IPv6 is enabled on the ORPort interface. */
-  ipv6: boolean
+  /** Public IPv6 to advertise beside `address`; null advertises IPv4 only. */
+  ipv6: string | null
 }
 
 export const torrcHeader =
@@ -58,6 +58,7 @@ export function renderTorrc(c: TorrcInput): string {
   const contact = c.contactInfo?.replace(/\\+$/, '')
   if (contact) lines.push(`ContactInfo ${contact}`)
   lines.push(`Address ${c.address}`)
+  if (c.ipv6) lines.push(`Address ${c.ipv6}`)
 
   // StartOS connects IPv6 clients to the container over IPv6, so listen on both
   // families and let `family` limit only what Tor advertises.
