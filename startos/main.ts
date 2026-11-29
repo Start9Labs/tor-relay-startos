@@ -181,7 +181,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
           unreachableSince ??= Date.now()
           if (
             Date.now() - unreachableSince <
-            (latest.ipv6 ? SELF_TEST_WITH_IPV6_MS : SELF_TEST_MS)
+            (ipv6 ? SELF_TEST_WITH_IPV6_MS : SELF_TEST_MS)
           )
             return {
               result: 'loading',
