@@ -80,7 +80,7 @@ Three interfaces. The two Tor ports are raw TCP passed through as-is; Tor negoti
 | Tor ORPort        | `or`    | p2p  | 9001 (TCP, passthrough) | Tor network traffic; needs exactly one public IPv4                                               |
 | obfs4 Bridge Port | `obfs4` | p2p  | 8443 (TCP, passthrough) | obfs4 clients in bridge mode; needs the same public IPv4                                         |
 
-When StartOS assigns an external ORPort other than 9001, the torrc advertises the external port with `NoListen` and listens on 9001 with `NoAdvertise`. The obfs4 port has no such split: bridge mode refuses to start unless it is reachable on 8443. Both ports listen on IPv4 and IPv6, because StartOS reaches the container in the client's own address family; IPv6 is advertised only when a public IPv6 is enabled on the ORPort.
+When StartOS assigns an external ORPort other than 9001, the torrc advertises the external port with `NoListen` and listens on 9001 with `NoAdvertise`. The obfs4 port has no such split: bridge mode refuses to start unless it is reachable on 8443. Both ports listen on IPv4 and IPv6, because StartOS reaches the container in the client's own address family; Tor advertises an IPv6 beside the IPv4 when exactly one public IPv6 is enabled on the ORPort through the same gateway as the confirmed IPv4, as a second `Address` line; otherwise the ORPort is `IPv4Only`.
 
 ## Installation and First-Run Flow
 
@@ -116,15 +116,16 @@ Both tasks are critical, so the service cannot start while either is open.
 
 ## Health Checks
 
-`Node Setup` replaces the Tor checks while Tor is held back; once it starts, `Tor`, `Reachability` and `Outbound Gateway` take over.
+`Node Setup` replaces the Tor checks while Tor is held back; once it starts, `Tor`, `Reachability`, `IPv6` and `Outbound Gateway` take over.
 
-| Check            | Probes                                                                                              | Failure means                                                                                                                                             |
-| ---------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node Setup       | Nothing; present only while Tor is held back                                                        | Its message names what is missing: configuration, the public IPv4, its confirmation, or (bridge mode) the obfs4 address or port.                          |
-| Dashboard        | Port 80 listening                                                                                   | The dashboard process died.                                                                                                                               |
-| Tor              | Bootstrap progress over the control socket                                                          | Loading while bootstrapping; stuck below 100% means Tor cannot reach the network.                                                                         |
-| Reachability     | Tor's ORPort self-test and the directory's acceptance of the descriptor                             | Loading for the first 20 minutes (45 with a public IPv6), then failure: the public IPv4's port forward does not reach this server.                        |
-| Outbound Gateway | The torrc's `Address`, against the gateway StartOS publishes it on and Tor Relay's outbound gateway | The relay publishes one address but connects to other relays from another, through a different gateway; the two are linked. A warning: Tor keeps running. |
+| Check            | Probes                                                                                                    | Failure means                                                                                                                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node Setup       | Nothing; present only while Tor is held back                                                              | Its message names what is missing: configuration, the public IPv4, its confirmation, or (bridge mode) the obfs4 address or port.                                                             |
+| Dashboard        | Port 80 listening                                                                                         | The dashboard process died.                                                                                                                                                                  |
+| Tor              | Bootstrap progress over the control socket                                                                | Loading while bootstrapping; stuck below 100% means Tor cannot reach the network.                                                                                                            |
+| Reachability     | Tor's ORPort self-test and the directory's acceptance of the descriptor                                   | Loading for the first 20 minutes (45 with a public IPv6), then failure: the public IPv4's port forward does not reach this server.                                                           |
+| IPv6             | The ORPort's public IPv6 rows, read when Tor starts                                                       | A public IPv6 is enabled but not advertised: more than one on the IPv4's gateway, or only on another gateway. A warning: Tor keeps running on IPv4. Disabled when no public IPv6 is enabled. |
+| Outbound Gateway | The torrc's `Address` lines, against the gateway StartOS publishes it on and Tor Relay's outbound gateway | The relay publishes one address but connects to other relays from another, through a different gateway; the two are linked. A warning: Tor keeps running.                                    |
 
 ## Backups and Restore
 

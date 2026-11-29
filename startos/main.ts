@@ -99,6 +99,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   const mode = store.mode
   const ip = store.confirmedIp
+  const ipv6 = or?.ipv6.length === 1 ? or.ipv6[0] : null
   await torrcFile.write(
     effects,
     renderTorrc({
@@ -110,7 +111,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       accountingMax: store.accountingMax,
       address: ip,
       assignedOrPort: or?.assignedPort ?? null,
-      ipv6: or?.ipv6 ?? false,
+      ipv6,
     }),
   )
 
@@ -197,6 +198,42 @@ export const main = sdk.setupMain(async ({ effects }) => {
           }
         },
         trigger: sdk.trigger.cooldownTrigger(30_000),
+      },
+      requires: ['tor'],
+    })
+    .addHealthCheck('ipv6', {
+      ready: {
+        display: i18n('IPv6'),
+        gracePeriod: 0,
+        trigger: async function* () {
+          yield
+        },
+        fn: async (): Promise<HealthCheckResult> => {
+          if (ipv6)
+            return {
+              result: 'success',
+              message: i18n('Tor publishes ${ip} beside its IPv4.', {
+                ip: ipv6,
+              }),
+            }
+          if (or?.ipv6.length)
+            return {
+              result: 'failure',
+              message: i18n(
+                'More than one public IPv6 is enabled on the Tor ORPort interface (${ips}). Tor publishes only its IPv4 until you keep one.',
+                { ips: or.ipv6.join(', ') },
+              ),
+            }
+          if (or?.otherIpv6.length)
+            return {
+              result: 'failure',
+              message: i18n(
+                'The public IPv6 enabled on the Tor ORPort interface (${ips}) is on a different gateway than ${ip}. Tor publishes only its IPv4.',
+                { ips: or.otherIpv6.join(', '), ip },
+              ),
+            }
+          return { result: 'disabled' }
+        },
       },
       requires: ['tor'],
     })
