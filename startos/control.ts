@@ -110,8 +110,6 @@ export type NodeStatus = {
   accountingEnabled: boolean
   accountingBytes: string | null
   accountingIntervalEnd: string | null
-  /** Tor knows an IPv6 address to publish. */
-  ipv6: boolean
   /** Flags and weight from the current consensus; null for a bridge or a relay not yet listed. */
   consensus: { flags: string[]; weight: number | null } | null
   /** From the MetricsPort; null when it does not answer. */
@@ -240,7 +238,6 @@ export async function probe(mode: Mode): Promise<NodeStatus | null> {
     'GETINFO accounting/enabled',
     'GETINFO accounting/bytes',
     'GETINFO accounting/interval-end',
-    'GETINFO address/v6',
     'GETINFO fingerprint',
   )
   if (r === null || !/^250/m.test(r)) return null
@@ -263,7 +260,6 @@ export async function probe(mode: Mode): Promise<NodeStatus | null> {
     accountingEnabled: /accounting\/enabled=1/.test(r),
     accountingBytes: str(r, 'accounting/bytes'),
     accountingIntervalEnd: str(r, 'accounting/interval-end'),
-    ipv6: /address\/v6=\S/.test(r),
     consensus: consensusEntry(ns),
     load: metrics && relayLoad(metrics),
     dos: metrics && dosCounters(metrics),
