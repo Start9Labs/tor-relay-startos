@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { sdk } from './sdk'
-import { Mode, modeDir } from './utils'
+import { modeDir } from './utils'
 
 /**
  * This relay's place in the consensus Tor already holds: the same figures Onionoo publishes
@@ -13,7 +13,7 @@ export type NetworkShare = {
   relays: number
   /** This relay's `w Bandwidth=` ÷ the sum over all relays; null when it is not listed. */
   fraction: number | null
-  /** Chance of being picked as a middle hop, from the consensus's bandwidth-weights. */
+  /** Estimated middle-hop probability; null without all four middle weights. */
   middle: number | null
 }
 
@@ -24,54 +24,61 @@ const FILES = ['cached-microdesc-consensus', 'cached-consensus']
 const identity = (fingerprint: string) =>
   Buffer.from(fingerprint, 'hex').toString('base64').replace(/=+$/, '')
 
-/** Middle-position weight for a relay's flags (dir-spec: Wmd / Wmg / Wme / Wmm). */
-const middleWeight = (flags: string[], w: Record<string, number>) => {
-  const guard = flags.includes('Guard')
+/** Flags and bandwidth weight from one Tor router-status entry. */
+export function parseRelayStatus(text: string) {
+  const flags = text.match(/^s (.*)$/m)
+  const weight = text.match(/^w Bandwidth=(\d+)/m)
+  return {
+    flags: flags ? flags[1].trim().split(' ') : [],
+    weight: weight ? Number(weight[1]) : null,
+  }
+}
+
+const middleWeightKey = (flags: string[]) => {
   const exit = flags.includes('Exit') && !flags.includes('BadExit')
-  return (guard && exit ? w.Wmd : guard ? w.Wmg : exit ? w.Wme : w.Wmm) ?? 10000
+  if (flags.includes('Guard')) return exit ? 'Wmd' : 'Wmg'
+  return exit ? 'Wme' : 'Wmm'
+}
+
+function parseMiddleWeights(text: string) {
+  const line = text.match(/^bandwidth-weights (.+)$/m)?.[1] ?? ''
+  const { Wmd, Wmg, Wme, Wmm } = Object.fromEntries(
+    [...line.matchAll(/(?:^| )(\w+)=(\d+)(?= |$)/g)].map(
+      ([, key, value]) => [key, Number(value)] as const,
+    ),
+  )
+  if (Wmd == null || Wmg == null || Wme == null || Wmm == null) return null
+  return { Wmd, Wmg, Wme, Wmm }
 }
 
 export function parseConsensus(
   text: string,
   fingerprint: string,
 ): NetworkShare | null {
+  const validAfter = text.match(/^valid-after (.+)$/m)?.[1].trim()
+  if (!validAfter) return null
+  const [, ...entries] = text.split(/^r /m)
+  const weights = parseMiddleWeights(text)
   const me = identity(fingerprint)
-  const relays: { id: string; flags: string[]; weight: number | null }[] = []
-  const weights: Record<string, number> = {}
-  let validAfter: string | null = null
-  for (const line of text.split('\n')) {
-    if (line.startsWith('r ')) {
-      relays.push({ id: line.split(' ')[2] ?? '', flags: [], weight: null })
-    } else if (line.startsWith('s ') && relays.length) {
-      relays[relays.length - 1].flags = line.slice(2).trim().split(' ')
-    } else if (line.startsWith('w ') && relays.length) {
-      const m = line.match(/Bandwidth=(\d+)/)
-      relays[relays.length - 1].weight = m ? Number(m[1]) : null
-    } else if (line.startsWith('valid-after ')) {
-      validAfter = line.slice(12).trim()
-    } else if (line.startsWith('bandwidth-weights ')) {
-      for (const kv of line.slice(18).trim().split(' ')) {
-        const [k, v] = kv.split('=')
-        if (k && /^-?\d+$/.test(v ?? '')) weights[k] = Number(v)
-      }
-    }
+  let relays = 0
+  let total = 0
+  let middleTotal = 0
+  let mine: { weight: number; middleWeight: number } | null = null
+  for (const entry of entries) {
+    const { flags, weight } = parseRelayStatus(entry)
+    if (weight === null) continue
+    const middleWeight = weights ? weight * weights[middleWeightKey(flags)] : 0
+    relays++
+    total += weight
+    middleTotal += middleWeight
+    if (entry.split(' ', 2)[1] === me) mine = { weight, middleWeight }
   }
-  const listed = relays.filter((r) => r.weight !== null)
-  if (!validAfter || !listed.length) return null
-  const total = listed.reduce((s, r) => s + r.weight!, 0)
-  const middleTotal = listed.reduce(
-    (s, r) => s + r.weight! * middleWeight(r.flags, weights),
-    0,
-  )
-  const mine = listed.find((r) => r.id === me)
+  if (!relays) return null
   return {
     validAfter,
-    relays: listed.length,
-    fraction: mine && total ? mine.weight! / total : null,
-    middle:
-      mine && middleTotal && Object.keys(weights).length
-        ? (mine.weight! * middleWeight(mine.flags, weights)) / middleTotal
-        : null,
+    relays,
+    fraction: mine && total > 0 ? mine.weight / total : null,
+    middle: mine && middleTotal > 0 ? mine.middleWeight / middleTotal : null,
   }
 }
 
@@ -85,18 +92,19 @@ export class NetworkShareReader {
   private mtime = 0
   private file = ''
 
-  constructor(private readonly mode: Mode) {}
-
-  async read(fingerprint: string | null): Promise<NetworkShare | null> {
-    if (this.mode !== 'relay' || !fingerprint) return null
+  async read(relayFingerprint: string | null): Promise<NetworkShare | null> {
+    if (!relayFingerprint) return null
     if (Date.now() - this.checked < 10 * 60_000) return this.last
     this.checked = Date.now()
     for (const name of FILES) {
-      const path = sdk.volumes.main.subpath(`${modeDir(this.mode)}/${name}`)
+      const path = sdk.volumes.main.subpath(`${modeDir('relay')}/${name}`)
       try {
         const m = (await stat(path)).mtimeMs
         if (path === this.file && m === this.mtime) return this.last
-        const share = parseConsensus(await readFile(path, 'utf8'), fingerprint)
+        const share = parseConsensus(
+          await readFile(path, 'utf8'),
+          relayFingerprint,
+        )
         if (!share) continue
         this.file = path
         this.mtime = m

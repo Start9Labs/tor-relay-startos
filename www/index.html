@@ -844,10 +844,10 @@
             )
       const consensusTime = (v) =>
         new Date(v.replace(' ', 'T') + 'Z').toLocaleString()
-      function renderShare(n, s) {
+      function renderShare(s) {
+        const n = s.network
         const card = $('weight-card')
-        const bridge = s && s.mode === 'bridge'
-        const show = !!s && !bridge
+        const show = s.mode === 'relay'
         card.hidden = !show
         $('gpair').className = show ? 'gpair' : 'gpair one'
         if (!show) return
@@ -1081,7 +1081,7 @@
         sampleRate(s)
         render(s)
         renderGauge(null)
-        renderShare(s.network, s)
+        renderShare(s)
       }
       async function refreshHistory() {
         const h = await load('history.json')
