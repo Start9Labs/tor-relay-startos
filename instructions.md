@@ -32,6 +32,13 @@ If you route the address in through StartTunnel to keep your home IP private, se
 - **Configure Node** — change mode, nickname, contact info or bandwidth. Each mode keeps its own identity, so switching back returns to the same fingerprint.
 - **Confirm Public IP** — asked for again whenever the public address changes; Tor stays stopped until you confirm the new one.
 - **Export Identity** / **Import Identity** — move a relay or bridge between servers with its fingerprint, and for a bridge its bridge line. Never run the same identity in two places at once.
+- **Enable / Disable Network Comparison** — show on the dashboard how your relay's weight compares with the whole Tor network (relay mode). Off until you turn it on.
+
+### Comparing with the Tor network
+
+The **Network share** gauge next to the bandwidth gauge shows how much of the Tor network's weight your relay has: per million, and as a multiple of an average relay (×1 is average; the grey part of the arc runs up to it). The scale is logarithmic because relays differ by thousands of times: a relay limited to a few hundred KB/s sits far below average, a fast one well above. The weight follows the bandwidth Tor measures for your relay, so raising the limit in Configure Node moves the gauge to the right after a few days.
+
+It is off until you run **Enable Network Comparison**. Once a day the service then downloads the public list of all running relays from onionoo.torproject.org (about 1.3 MB) and looks up your relay in it on this server. The request is the same for every relay operator and does not name your relay, but the Tor Project sees your server's IP address. Nothing is sent from your server. **Disable Network Comparison** stops the downloads and hides the gauge. Bridges are not listed publicly, so there is nothing to compare in bridge mode.
 
 ### Moving a relay from the Tor service
 

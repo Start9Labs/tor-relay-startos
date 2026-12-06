@@ -9,6 +9,7 @@ import { NodeStatus, probe } from './control'
 import { obfs4Exposure, orExposure } from './utils'
 import { blocker } from './utils'
 import { renderTorrc } from './fileModels/torrc'
+import { refreshNetwork } from './network'
 
 /** Tor first warns of an unreachable ORPort this long after starting. */
 const SELF_TEST_MS = 20 * 60_000
@@ -120,7 +121,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const history = new HistoryRecorder(effects)
   let unreachableSince: number | null = null
 
-  return daemons
+  const running = daemons
     .addOneshot('prepare', {
       subcontainer: sub,
       exec: {
@@ -270,4 +271,17 @@ export const main = sdk.setupMain(async ({ effects }) => {
       },
       requires: ['tor'],
     })
+
+  // Bridges are not in the public consensus, so there is nothing to compare.
+  if (mode !== 'relay') return running
+  // Opt-in network comparison: a hidden hourly check that downloads the public relay list at
+  // most once a day while the user has turned it on (fileModels/network.json).
+  return running.addHealthCheck('network', {
+    ready: {
+      display: null,
+      fn: () => refreshNetwork(effects, latest?.fingerprint ?? null),
+      trigger: sdk.trigger.cooldownTrigger(3_600_000),
+    },
+    requires: ['tor'],
+  })
 })

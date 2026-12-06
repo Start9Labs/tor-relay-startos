@@ -44,6 +44,8 @@ The image is built from the package's `Dockerfile`: Alpine with its `tor` and `l
 
 The `tor` health check polls Tor every 30 seconds over the control socket and Tor's Prometheus MetricsPort (`127.0.0.1:9035`, loopback only, no interface). It writes the result to `status.json` and adds the traffic since the last poll to `history.json`. The dashboard shows traffic totals and charts from `history.json`, the current rate against the configured bandwidth limit, consensus flags and weight (relay mode), open circuits, relay connections, circuit handshakes, directory requests, and every `tor_relay_dos_total` counter (the `begindir_*` ones need Tor 0.4.9.15) together with overload signals.
 
+In relay mode, the dashboard's **Network share · weight** gauge (G2, beside the bandwidth gauge) is the opt-in network comparison. It shows the relay's consensus weight fraction per million and as a multiple of an average relay (fraction × running relays) on a log scale from 0.001× to 10×: grey up to 1×, a faint tint above it, and a status word (above avg ≥ 1.25×, average, below avg). It also shows the middle-position probability. A hidden `network` health check (no display, hourly `cooldownTrigger`, relay mode only) reads `network.json` on every run, so toggling needs no restart. While the comparison is `on` and the last download is over 20 hours old, it fetches `https://onionoo.torproject.org/details?running=true&type=relay&fields=fingerprint,consensus_weight_fraction,middle_probability` (about 1.3 MB; the request names no relay) and picks this relay out by the fingerprint the `tor` check reports. A failed download is retried an hour later. While the setting has never been chosen the gauge is a greyed-out placeholder naming the action; once off, or in bridge mode, it is hidden and the bandwidth gauge spans the column as before. The page itself never fetches anything from outside.
+
 ## Volume and Data Layout
 
 Everything lives on the single `main` volume, mounted at `/data`. Each mode has its own DataDirectory and therefore its own identity.
@@ -54,17 +56,19 @@ Everything lives on the single `main` volume, mounted at `/data`. Each mode has 
 | `torrc`        | Rendered on every start                                                                                                                              |
 | `status.json`  | Written every health-check cycle; read by the dashboard                                                                                              |
 | `history.json` | Lifetime traffic totals, hourly (31 days) and daily (3 years) buckets, and Tor start count; saved every 5 minutes, so a stop loses at most 5 minutes |
+| `network.json` | The network comparison setting and, while on, the last relay-list result (see File Models); read by the dashboard                                    |
 | `relay/`       | Tor DataDirectory and identity for relay mode                                                                                                        |
 | `bridge/`      | Tor DataDirectory and identity for bridge mode, including `pt_state/` for obfs4                                                                      |
 
 ## File Models
 
-The package owns both files it writes; neither keeps a hand edit.
+The package owns the files it writes; none keeps a hand edit.
 
-| File         | Seeded by                                                                                                                                                                              | Rewritten                                                   |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `store.json` | Configure Node (`configured`, `mode`, `nickname`, `contactInfo`, `bandwidthRate`/`bandwidthBurst` in KB/s, `accountingMax` in GB per month or null); Confirm Public IP (`confirmedIp`) | Only by those actions. `main` restarts whenever it changes. |
-| `torrc`      | `main`, from `store.json` and the ORPort binding                                                                                                                                       | On every start. Hand edits are overwritten.                 |
+| File           | Seeded by                                                                                                                                                                              | Rewritten                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `store.json`   | Configure Node (`configured`, `mode`, `nickname`, `contactInfo`, `bandwidthRate`/`bandwidthBurst` in KB/s, `accountingMax` in GB per month or null); Confirm Public IP (`confirmedIp`) | Only by those actions. `main` restarts whenever it changes.                                                         |
+| `torrc`        | `main`, from `store.json` and the ORPort binding                                                                                                                                       | On every start. Hand edits are overwritten.                                                                         |
+| `network.json` | Enable / Disable Network Comparison (`comparison`: unset, on, off). Kept out of `store.json` so a toggle does not restart Tor                                                          | By the action, and by the hidden `network` check while on (`updated`, `attempted`, `relays`, `fraction`, `middle`). |
 
 ## Dependencies
 
@@ -80,7 +84,7 @@ Three interfaces. The two Tor ports are raw TCP passed through as-is; Tor negoti
 | Tor ORPort        | `or`    | p2p  | 9001 (TCP, passthrough) | Tor network traffic; needs exactly one public IPv4                                               |
 | obfs4 Bridge Port | `obfs4` | p2p  | 8443 (TCP, passthrough) | obfs4 clients in bridge mode; needs the same public IPv4                                         |
 
-When StartOS assigns an external ORPort other than 9001, the torrc advertises the external port with `NoListen` and listens on 9001 with `NoAdvertise`. The obfs4 port has no such split: bridge mode refuses to start unless it is reachable on 8443. Both ports listen on IPv4 and IPv6, because StartOS reaches the container in the client's own address family; Tor advertises an IPv6 beside the IPv4 when exactly one public IPv6 is enabled on the ORPort through the same gateway as the confirmed IPv4, as a second `Address` line; otherwise the ORPort is `IPv4Only`.
+When StartOS assigns an external ORPort other than 9001, the torrc advertises the external port with `NoListen` and listens on 9001 with `NoAdvertise`. The obfs4 port has no such split: bridge mode refuses to start unless it is reachable on 8443. While the network comparison is on, the service also makes one HTTPS request a day to `onionoo.torproject.org` (see above): the same request for every relay operator, naming no relay, though the Tor Project sees the server's IP address. The enable action warns of this. Both ports listen on IPv4 and IPv6, because StartOS reaches the container in the client's own address family; Tor advertises an IPv6 beside the IPv4 when exactly one public IPv6 is enabled on the ORPort through the same gateway as the confirmed IPv4, as a second `Address` line; otherwise the ORPort is `IPv4Only`.
 
 ## Installation and First-Run Flow
 
@@ -95,13 +99,14 @@ Tor stays stopped until the node is configured and its public address confirmed;
 
 None of the actions is hidden. Configure Node and Confirm Public IP are also the targets of the two tasks.
 
-| Action            | When to run it                                      | What it changes                                                                                                                                                                                             | Repeat safety                                                     |
-| ----------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Configure Node    | First setup; to change mode, nickname or limits     | `store.json`; restarts the service. Changing mode switches to that mode's identity, creating it on first start in that mode.                                                                                | Safe                                                              |
-| Confirm Public IP | First setup; after the ORPort's public IPv4 changes | `confirmedIp`. Refuses an input that is not the ORPort's single public IPv4, is not public, or is not confirmed as static.                                                                                  | Safe                                                              |
-| Node Info         | To find the fingerprint or share a bridge line      | Nothing. Returns the fingerprint, the Tor Metrics link (hashed fingerprint for bridges), and in bridge mode the bridge line.                                                                                | Safe                                                              |
-| Import Identity   | Moving an existing relay or bridge here             | Replaces the chosen mode's `secret_id_key` and `ed25519_master_id_secret_key` and deletes the keys Tor derives from them; in bridge mode also restores `pt_state/obfs4_state.json` when the archive has it. | Destructive: the mode's previous identity is gone unless exported |
-| Export Identity   | Moving this node to another machine                 | Nothing. Returns the chosen mode's two identity keys as a base64 `.tar.gz`, plus `pt_state/obfs4_state.json` in bridge mode.                                                                                | Safe                                                              |
+| Action                              | When to run it                                           | What it changes                                                                                                                                                                                             | Repeat safety                                                     |
+| ----------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Configure Node                      | First setup; to change mode, nickname or limits          | `store.json`; restarts the service. Changing mode switches to that mode's identity, creating it on first start in that mode.                                                                                | Safe                                                              |
+| Confirm Public IP                   | First setup; after the ORPort's public IPv4 changes      | `confirmedIp`. Refuses an input that is not the ORPort's single public IPv4, is not public, or is not confirmed as static.                                                                                  | Safe                                                              |
+| Node Info                           | To find the fingerprint or share a bridge line           | Nothing. Returns the fingerprint, the Tor Metrics link (hashed fingerprint for bridges), and in bridge mode the bridge line.                                                                                | Safe                                                              |
+| Import Identity                     | Moving an existing relay or bridge here                  | Replaces the chosen mode's `secret_id_key` and `ed25519_master_id_secret_key` and deletes the keys Tor derives from them; in bridge mode also restores `pt_state/obfs4_state.json` when the archive has it. | Destructive: the mode's previous identity is gone unless exported |
+| Export Identity                     | Moving this node to another machine                      | Nothing. Returns the chosen mode's two identity keys as a base64 `.tar.gz`, plus `pt_state/obfs4_state.json` in bridge mode.                                                                                | Safe                                                              |
+| Enable / Disable Network Comparison | To compare the relay's consensus weight with the network | `comparison` in `network.json` (the first run turns it on). No restart. Enabling warns that the Tor Project sees the server's IP address once a day.                                                        | Safe                                                              |
 
 Running an exported identity in two places at once gets both flagged by the directory authorities; stop one first.
 
@@ -116,7 +121,7 @@ Both tasks are critical, so the service cannot start while either is open.
 
 ## Health Checks
 
-`Node Setup` replaces the Tor checks while Tor is held back; once it starts, `Tor`, `Reachability`, `IPv6` and `Outbound Gateway` take over.
+`Node Setup` replaces the Tor checks while Tor is held back; once it starts, `Tor`, `Reachability`, `IPv6` and `Outbound Gateway` take over. In relay mode a hidden `network` check (no display) runs the opt-in network comparison download; it never fails.
 
 | Check            | Probes                                                                                                    | Failure means                                                                                                                                                                                |
 | ---------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -152,6 +157,7 @@ volumes:
 file_models:
   - store.json
   - torrc
+  - network.json
 startos_managed_env_vars: []
 dependencies: none
 interfaces:
@@ -164,6 +170,7 @@ actions:
   - node-info
   - import-identity
   - export-identity
+  - network-comparison
 tasks:
   - { action: configure-node, severity: critical }
   - { action: confirm-public-ip, severity: critical }
@@ -172,4 +179,5 @@ health_checks:
   - dashboard
   - tor
   - reachability
+  - network # hidden, relay mode, opt-in download
 ```

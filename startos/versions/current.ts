@@ -1,18 +1,18 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '0.4.9.18:0',
+  version: '0.4.9.18:1',
   releaseNotes: {
     en_US:
-      'Updated Tor to 0.4.9.18. Strengthens relays against DDoS: busy relays drain incoming connections faster and the out-of-memory handler accounts for circuit memory, so relays are less likely to drop out of consensus under load. Also fixes a client-triggerable memory leak and a TLS key-negotiation security issue, and adds the new sekhmet directory authority. Full notes: https://gitlab.torproject.org/tpo/core/tor/-/raw/release-0.4.9/ReleaseNotes',
+      "New on the dashboard: an optional network comparison. A Network share gauge beside the bandwidth gauge shows your relay's share of the Tor network's consensus weight and how it compares with an average relay. It is off until you run Enable Network Comparison; it then downloads the public relay list once a day, without naming your relay.",
     es_ES:
-      'Tor actualizado a 0.4.9.18. Refuerza los relés frente a ataques DDoS: los relés con mucha carga atienden antes las conexiones entrantes y el gestor de falta de memoria tiene en cuenta la memoria de los circuitos, por lo que es menos probable que un relé salga del consenso bajo carga. También corrige una fuga de memoria que un cliente podía provocar y un problema de seguridad en la negociación de claves TLS, y añade la nueva autoridad de directorio sekhmet. Notas completas: https://gitlab.torproject.org/tpo/core/tor/-/raw/release-0.4.9/ReleaseNotes',
+      'Novedad en el panel: una comparación opcional con la red. Un indicador de cuota de red junto al de ancho de banda muestra la parte del peso de consenso de la red Tor que tiene tu relé y cómo se compara con un relé medio. Está desactivada hasta que ejecutes Activar la comparación con la red; entonces descarga una vez al día la lista pública de relés, sin nombrar tu relé.',
     de_DE:
-      'Tor auf 0.4.9.18 aktualisiert. Macht Relays widerstandsfähiger gegen DDoS: Stark ausgelastete Relays nehmen eingehende Verbindungen schneller an und die Behandlung von Speichermangel berücksichtigt den Speicher der Circuits, sodass Relays unter Last seltener aus dem Konsens fallen. Behebt außerdem ein von Clients auslösbares Speicherleck und ein Sicherheitsproblem bei der TLS-Schlüsselaushandlung und fügt die neue Verzeichnisautorität sekhmet hinzu. Vollständige Hinweise: https://gitlab.torproject.org/tpo/core/tor/-/raw/release-0.4.9/ReleaseNotes',
+      'Neu im Dashboard: ein optionaler Netzwerkvergleich. Eine Anzeige zum Netzwerkanteil neben der Bandbreitenanzeige zeigt den Anteil Ihres Relays am Konsensgewicht des Tor-Netzwerks und den Vergleich mit einem durchschnittlichen Relay. Er ist aus, bis Sie „Netzwerkvergleich aktivieren“ ausführen; dann wird einmal täglich die öffentliche Relay-Liste heruntergeladen, ohne Ihr Relay zu nennen.',
     pl_PL:
-      'Zaktualizowano Tor do 0.4.9.18. Wzmacnia przekaźniki przed atakami DDoS: obciążone przekaźniki szybciej przyjmują połączenia przychodzące, a obsługa braku pamięci uwzględnia pamięć obwodów, więc przekaźniki rzadziej wypadają z konsensusu pod obciążeniem. Naprawia też wyciek pamięci, który mógł wywołać klient, oraz problem bezpieczeństwa w negocjacji kluczy TLS, i dodaje nowy urząd katalogowy sekhmet. Pełne informacje: https://gitlab.torproject.org/tpo/core/tor/-/raw/release-0.4.9/ReleaseNotes',
+      'Nowość w panelu: opcjonalne porównanie z siecią. Wskaźnik udziału w sieci obok wskaźnika przepustowości pokazuje udział Twojego przekaźnika w wadze konsensusu sieci Tor i porównanie ze średnim przekaźnikiem. Jest wyłączone, dopóki nie uruchomisz akcji Włącz porównanie z siecią; wtedy raz dziennie pobierana jest publiczna lista przekaźników, bez wskazywania Twojego przekaźnika.',
     fr_FR:
-      "Tor mis à jour vers 0.4.9.18. Renforce les relais face aux attaques DDoS : les relais chargés acceptent plus vite les connexions entrantes et le gestionnaire de manque de mémoire tient compte de la mémoire des circuits, ce qui rend moins probable qu'un relais sorte du consensus sous forte charge. Corrige aussi une fuite de mémoire déclenchable par un client et un problème de sécurité dans la négociation des clés TLS, et ajoute la nouvelle autorité d'annuaire sekhmet. Notes complètes : https://gitlab.torproject.org/tpo/core/tor/-/raw/release-0.4.9/ReleaseNotes",
+      "Nouveau sur le tableau de bord : une comparaison facultative avec le réseau. Une jauge de part du réseau à côté de celle de la bande passante montre la part du poids de consensus du réseau Tor détenue par votre relais et la compare à un relais moyen. Elle est désactivée tant que vous n'exécutez pas « Activer la comparaison avec le réseau » ; elle télécharge alors une fois par jour la liste publique des relais, sans nommer votre relais.",
   },
   migrations: {
     up: async ({ effects }) => {},

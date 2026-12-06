@@ -98,6 +98,13 @@ const dict = {
   'Tor publishes ${ip} beside its IPv4.': 94,
   'More than one public IPv6 is enabled on the Tor ORPort interface (${ips}). Tor publishes only its IPv4 until you keep one.': 95,
   'The public IPv6 enabled on the Tor ORPort interface (${ips}) is on a different gateway than ${ip}. Tor publishes only its IPv4.': 96,
+
+  // actions/networkComparison.ts
+  'Enable network comparison': 97,
+  'Disable network comparison': 98,
+  "The dashboard compares this relay's consensus weight with the whole Tor network, from public relay data downloaded once a day. Run this action to stop the downloads and hide the comparison.": 99,
+  "Show this relay's share of the Tor network's consensus weight on the dashboard, compared with an average relay. Off until you turn it on.": 100,
+  "Once a day, this service downloads the public list of all running relays (about 1.3 MB) from onionoo.torproject.org and finds this relay in it locally. The request is the same for every relay operator and does not name this relay, but the Tor Project sees this server's IP address. Nothing is sent from this server.": 101,
 } as const
 
 /**

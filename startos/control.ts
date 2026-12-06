@@ -100,6 +100,8 @@ const send = (mode: Mode, ...commands: string[]) =>
 
 export type NodeStatus = {
   version: string | null
+  /** The relay's identity fingerprint (40 hex digits); null until Tor reports it. */
+  fingerprint: string | null
   bootstrap: number | null
   /** Vacuously true until a descriptor exists; read with `published`. */
   reachable: boolean
@@ -251,6 +253,10 @@ export async function probe(mode: Mode): Promise<NodeStatus | null> {
   ])
   return {
     version: str(r, 'version'),
+    fingerprint:
+      fingerprint && /^[0-9A-Fa-f]{40}$/.test(fingerprint)
+        ? fingerprint.toUpperCase()
+        : null,
     bootstrap: boot ? Number(boot[1]) : null,
     reachable: /status\/reachability-succeeded\/or=1/.test(r),
     published: /status\/accepted-server-descriptor=1/.test(r),
