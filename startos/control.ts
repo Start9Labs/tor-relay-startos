@@ -1,4 +1,5 @@
 import { connect, Socket } from 'node:net'
+import { parseRelayStatus } from './consensus'
 import { sdk } from './sdk'
 import { metricsPort, Mode, modeDir } from './utils'
 
@@ -98,6 +99,7 @@ const send = (mode: Mode, ...commands: string[]) =>
     sdk.volumes.main.subpath(`${modeDir(mode)}/control.sock`),
   )).send(...commands)
 
+/** Dashboard status never includes identity fingerprints. */
 export type NodeStatus = {
   version: string | null
   bootstrap: number | null
@@ -205,17 +207,6 @@ const dosCounters = (m: Sample[]) =>
       .map((s) => [s.labels.type, s.value]),
   )
 
-/** Parses the `s` (flags) and `w` (weight) lines of a `GETINFO ns/id/…` reply. */
-function consensusEntry(reply: string | null) {
-  if (!reply?.startsWith('250+')) return null
-  const flags = reply.match(/^s (.*)$/m)
-  const weight = reply.match(/^w Bandwidth=(\d+)/m)
-  return {
-    flags: flags ? flags[1].trim().split(' ') : [],
-    weight: weight ? Number(weight[1]) : null,
-  }
-}
-
 const num = (reply: string, key: string) => {
   const m = reply.match(new RegExp(`${key}=(\\d+)`))
   return m ? Number(m[1]) : null
@@ -225,7 +216,9 @@ const str = (reply: string, key: string) => {
   return m ? m[1] : null
 }
 
-export async function probe(mode: Mode): Promise<NodeStatus | null> {
+export async function probe(
+  mode: Mode,
+): Promise<{ status: NodeStatus; relayFingerprint: string | null } | null> {
   const r = await send(
     mode,
     'GETINFO version',
@@ -238,30 +231,32 @@ export async function probe(mode: Mode): Promise<NodeStatus | null> {
     'GETINFO accounting/enabled',
     'GETINFO accounting/bytes',
     'GETINFO accounting/interval-end',
-    'GETINFO fingerprint',
+    ...(mode === 'relay' ? ['GETINFO fingerprint'] : []),
   )
   if (r === null || !/^250/m.test(r)) return null
   const boot = r.match(/BOOTSTRAP PROGRESS=(\d+)/)
-  const fingerprint = str(r, 'fingerprint')
+  const relayFingerprint =
+    r.match(/^250-fingerprint=([0-9a-f]{40})\r?$/im)?.[1] ?? null
   const [ns, metrics] = await Promise.all([
-    mode === 'relay' && fingerprint
-      ? send(mode, `GETINFO ns/id/${fingerprint}`)
-      : null,
+    relayFingerprint ? send(mode, `GETINFO ns/id/${relayFingerprint}`) : null,
     readMetrics(),
   ])
   return {
-    version: str(r, 'version'),
-    bootstrap: boot ? Number(boot[1]) : null,
-    reachable: /status\/reachability-succeeded\/or=1/.test(r),
-    published: /status\/accepted-server-descriptor=1/.test(r),
-    uptimeSeconds: num(r, 'uptime'),
-    bytesRead: num(r, 'traffic/read'),
-    bytesWritten: num(r, 'traffic/written'),
-    accountingEnabled: /accounting\/enabled=1/.test(r),
-    accountingBytes: str(r, 'accounting/bytes'),
-    accountingIntervalEnd: str(r, 'accounting/interval-end'),
-    consensus: consensusEntry(ns),
-    load: metrics && relayLoad(metrics),
-    dos: metrics && dosCounters(metrics),
+    relayFingerprint,
+    status: {
+      version: str(r, 'version'),
+      bootstrap: boot ? Number(boot[1]) : null,
+      reachable: /status\/reachability-succeeded\/or=1/.test(r),
+      published: /status\/accepted-server-descriptor=1/.test(r),
+      uptimeSeconds: num(r, 'uptime'),
+      bytesRead: num(r, 'traffic/read'),
+      bytesWritten: num(r, 'traffic/written'),
+      accountingEnabled: /accounting\/enabled=1/.test(r),
+      accountingBytes: str(r, 'accounting/bytes'),
+      accountingIntervalEnd: str(r, 'accounting/interval-end'),
+      consensus: ns?.startsWith('250+') ? parseRelayStatus(ns) : null,
+      load: metrics && relayLoad(metrics),
+      dos: metrics && dosCounters(metrics),
+    },
   }
 }

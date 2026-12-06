@@ -33,6 +33,12 @@ If you route the address in through StartTunnel to keep your home IP private, se
 - **Confirm Public IP** — asked for again whenever the public address changes; Tor stays stopped until you confirm the new one.
 - **Export Identity** / **Import Identity** — move a relay or bridge between servers with its fingerprint, and for a bridge its bridge line. Never run the same identity in two places at once.
 
+### Comparing with the Tor network
+
+The **Network share** gauge next to the bandwidth gauge shows how much of the Tor network's weight your relay has: per million, and as a multiple of an average relay (×1 is average; the grey part of the arc runs up to it). The scale is logarithmic because relays differ by thousands of times: a relay limited to a few hundred KB/s sits far below average, a fast one well above. The weight follows the bandwidth Tor measures for your relay, so raising the limit in Configure Node moves the gauge to the right after a few days.
+
+The figures come from the list of relays (the consensus) that Tor already downloads for itself, so nothing extra is fetched, and they follow each new consensus, about once an hour. A new relay appears after it has been listed for the first time, which takes a few hours to days. Bridges are not listed publicly, so there is nothing to compare in bridge mode.
+
 ### Moving a relay from the Tor service
 
 If you ran a relay or bridge on the Tor service, its keys are still on your server. Import them into the mode you ran; a bridge gets a new obfs4 bridge line, since the Tor service's bridges had none. Over SSH, print them as one line to paste into **Import Identity**:

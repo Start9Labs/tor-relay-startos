@@ -44,6 +44,8 @@ The image is built from the package's `Dockerfile`: Alpine with its `tor` and `l
 
 The `tor` health check polls Tor every 30 seconds over the control socket and Tor's Prometheus MetricsPort (`127.0.0.1:9035`, loopback only, no interface). It writes the result to `status.json` and adds the traffic since the last poll to `history.json`. The dashboard shows traffic totals and charts from `history.json`, the current rate against the configured bandwidth limit, consensus flags and weight (relay mode), open circuits, relay connections, circuit handshakes, directory requests, and every `tor_relay_dos_total` counter (the `begindir_*` ones need Tor 0.4.9.15) together with overload signals.
 
+In relay mode, the dashboard's **Network share · weight** gauge (G2, beside the bandwidth gauge) compares the relay with the whole network. It shows the relay's consensus weight fraction per million and as a multiple of an average relay (fraction × relays in the consensus) on a log scale from 0.001× to 10×: grey up to 1×, a faint tint above it, and a status word (above avg ≥ 1.25×, average, below avg). It also shows the middle-position probability. Both are worked out in `startos/consensus.ts` from the consensus Tor already holds (`cached-microdesc-consensus` in the DataDirectory, or `cached-consensus` when only that exists): the fraction is this relay's `w Bandwidth=` over the sum for all relays, and the middle probability weights each relay by `Wmg`/`Wme`/`Wmd`/`Wmm` from the `bandwidth-weights` footer, as Onionoo does. The `tor` check's probe re-reads the file only when Tor has written a new one (hourly) and at most every 10 minutes, and writes the result to `status.json` as `network` (`validAfter`, `relays`, `fraction`, `middle`). Nothing is fetched. Until the relay is in a consensus the gauge is greyed out and says so; in bridge mode it is hidden and the bandwidth gauge spans the column.
+
 ## Volume and Data Layout
 
 Everything lives on the single `main` volume, mounted at `/data`. Each mode has its own DataDirectory and therefore its own identity.
@@ -59,7 +61,7 @@ Everything lives on the single `main` volume, mounted at `/data`. Each mode has 
 
 ## File Models
 
-The package owns both files it writes; neither keeps a hand edit.
+The package owns the files it writes; none keeps a hand edit.
 
 | File         | Seeded by                                                                                                                                                                              | Rewritten                                                   |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |

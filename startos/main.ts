@@ -9,6 +9,7 @@ import { NodeStatus, probe } from './control'
 import { obfs4Exposure, orExposure } from './utils'
 import { blocker } from './utils'
 import { renderTorrc } from './fileModels/torrc'
+import { NetworkShare, NetworkShareReader } from './consensus'
 
 /** Tor first warns of an unreachable ORPort this long after starting. */
 const SELF_TEST_MS = 20 * 60_000
@@ -35,7 +36,11 @@ export const main = sdk.setupMain(async ({ effects }) => {
     'tor-sub',
   )
 
-  const writeStatus = (status: NodeStatus | null, block: string | null) =>
+  const writeStatus = (
+    status: NodeStatus | null,
+    block: string | null,
+    network: NetworkShare | null = null,
+  ) =>
     statusFile.write(
       effects,
       JSON.stringify({
@@ -48,6 +53,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
         bandwidthRate: store?.bandwidthRate ?? null,
         bandwidthBurst: store?.bandwidthBurst ?? null,
         tor: status,
+        /** This relay's share of the consensus weight (relay mode); see consensus.ts. */
+        network,
       }),
     )
 
@@ -78,8 +85,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
   })
 
   const block = blocker(store, or, obfs4)
+  // The dashboard can serve status before Tor's first probe.
+  await writeStatus(null, block)
   if (block || !store?.nickname || !store.confirmedIp) {
-    await writeStatus(null, block)
     return daemons.addHealthCheck('setup', {
       ready: {
         display: i18n('Node Setup'),
@@ -118,6 +126,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const dir = `${dataMount}/${modeDir(mode)}`
   let latest: NodeStatus | null = null
   const history = new HistoryRecorder(effects)
+  const shares = new NetworkShareReader()
   let unreachableSince: number | null = null
 
   return daemons
@@ -139,8 +148,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
       ready: {
         display: i18n('Tor'),
         fn: async (): Promise<HealthCheckResult> => {
-          latest = await probe(mode)
-          await writeStatus(latest, null)
+          const snapshot = await probe(mode)
+          latest = snapshot?.status ?? null
+          await writeStatus(
+            latest,
+            null,
+            await shares.read(snapshot?.relayFingerprint ?? null),
+          )
           if (latest)
             await history.sample(latest.bytesRead, latest.bytesWritten)
           if (!latest)
