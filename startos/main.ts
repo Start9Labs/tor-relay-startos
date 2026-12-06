@@ -85,8 +85,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
   })
 
   const block = blocker(store, or, obfs4)
+  // The dashboard can serve status before Tor's first probe.
+  await writeStatus(null, block)
   if (block || !store?.nickname || !store.confirmedIp) {
-    await writeStatus(null, block)
     return daemons.addHealthCheck('setup', {
       ready: {
         display: i18n('Node Setup'),
@@ -125,7 +126,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const dir = `${dataMount}/${modeDir(mode)}`
   let latest: NodeStatus | null = null
   const history = new HistoryRecorder(effects)
-  const shares = new NetworkShareReader(mode)
+  const shares = new NetworkShareReader()
   let unreachableSince: number | null = null
 
   return daemons
@@ -147,11 +148,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
       ready: {
         display: i18n('Tor'),
         fn: async (): Promise<HealthCheckResult> => {
-          latest = await probe(mode)
+          const snapshot = await probe(mode)
+          latest = snapshot?.status ?? null
           await writeStatus(
             latest,
             null,
-            await shares.read(latest?.fingerprint ?? null),
+            await shares.read(snapshot?.relayFingerprint ?? null),
           )
           if (latest)
             await history.sample(latest.bytesRead, latest.bytesWritten)
