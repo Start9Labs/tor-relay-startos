@@ -13,5 +13,4 @@ RUN apk add --no-cache \
 
 COPY www/ /www/
 RUN ln -s /data/status.json /www/status.json \
- && ln -s /data/history.json /www/history.json \
- && ln -s /data/network.json /www/network.json
+ && ln -s /data/history.json /www/history.json

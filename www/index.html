@@ -124,7 +124,7 @@
       .gauge .pct.x {
         font-size: 30px;
       }
-      #share-card.off svg {
+      #weight-card.off svg {
         opacity: 0.55;
       }
       @media (max-width: 640px) {
@@ -474,7 +474,7 @@
             </div>
             <div class="meta" id="gauge-hint"></div>
           </div>
-          <div class="card" id="share-card" hidden>
+          <div class="card" id="weight-card" hidden>
             <div class="label">Network share · weight <i>G2</i></div>
             <div class="gauge">
               <svg viewBox="0 0 120 68" aria-hidden="true">
@@ -486,7 +486,7 @@
                   stroke-linecap="round"
                 />
                 <path
-                  id="share-zone"
+                  id="weight-zone"
                   d="M12 62 A48 48 0 0 1 108 62"
                   fill="none"
                   stroke="var(--accent)"
@@ -496,7 +496,7 @@
                   stroke-dasharray="0 75 25 200"
                 />
                 <path
-                  id="share-fill"
+                  id="weight-fill"
                   d="M12 62 A48 48 0 0 1 108 62"
                   fill="none"
                   stroke="var(--accent)"
@@ -507,7 +507,7 @@
                   opacity="0"
                 />
                 <line
-                  id="share-avg"
+                  id="weight-avg"
                   x1="0"
                   y1="0"
                   x2="0"
@@ -517,14 +517,14 @@
                   stroke-linecap="round"
                 />
               </svg>
-              <div class="pct x" id="share-x">–</div>
+              <div class="pct x" id="weight-x">–</div>
               <div class="ends"><span>0.001×</span><span>10×</span></div>
             </div>
             <div class="gmeta">
-              <span class="gword" id="share-word">off</span>
-              <span id="share-now"></span>
+              <span class="gword" id="weight-word"></span>
+              <span id="weight-now"></span>
             </div>
-            <div class="meta" id="share-hint"></div>
+            <div class="meta" id="weight-hint"></div>
           </div>
         </div>
         <div class="stack">
@@ -828,10 +828,10 @@
           `peak 24h ${peak.toFixed(0)}% · avg ${((avg / limit) * 100).toFixed(0)}% · busier direction · burst ${bytes(s.bandwidthBurst * 1024)}/s`
       }
 
-      // Network share (opt-in, Actions → Enable network comparison): this relay's consensus
-      // weight fraction against an average relay (1 / running relays) on a log scale from
-      // 0.001× to 10×, since relay weights span orders of magnitude. network.json is written by
-      // the service; the page itself never fetches anything from outside.
+      // Network share: this relay's consensus weight fraction against an average relay
+      // (1 / relays in the consensus) on a log scale from 0.001× to 10×, since relay weights
+      // span orders of magnitude. The service works it out from the consensus Tor already holds
+      // (status.json → network); nothing is fetched from outside.
       const SHARE_MIN = 0.001,
         SHARE_MAX = 10
       const sharePos = (x) =>
@@ -842,52 +842,45 @@
               (Math.log10(x / SHARE_MIN) / Math.log10(SHARE_MAX / SHARE_MIN)) *
                 100,
             )
+      const consensusTime = (v) =>
+        new Date(v.replace(' ', 'T') + 'Z').toLocaleString()
       function renderShare(n, s) {
-        const card = $('share-card')
+        const card = $('weight-card')
         const bridge = s && s.mode === 'bridge'
-        const state = (n && n.comparison) || 'unset'
-        const show = !bridge && state !== 'off'
+        const show = !!s && !bridge
         card.hidden = !show
         $('gpair').className = show ? 'gpair' : 'gpair one'
         if (!show) return
         const avgAt = sharePos(1)
         const a = Math.PI * (1 - avgAt / 100)
-        const tick = $('share-avg')
+        const tick = $('weight-avg')
         tick.setAttribute('x1', (60 + 40 * Math.cos(a)).toFixed(2))
         tick.setAttribute('y1', (62 - 40 * Math.sin(a)).toFixed(2))
         tick.setAttribute('x2', (60 + 56 * Math.cos(a)).toFixed(2))
         tick.setAttribute('y2', (62 - 56 * Math.sin(a)).toFixed(2))
-        $('share-zone').setAttribute(
+        $('weight-zone').setAttribute(
           'stroke-dasharray',
           `0 ${avgAt} ${100 - avgAt} 200`,
         )
-        const word = $('share-word'),
-          fill = $('share-fill')
-        const ready =
-          state === 'on' && n.updated && n.relays && n.fraction != null
+        const word = $('weight-word'),
+          fill = $('weight-fill')
+        const ready = n && n.relays && n.fraction != null
         card.classList.toggle('off', !ready)
         if (!ready) {
           fill.setAttribute('opacity', '0')
-          $('share-x').textContent = '–'
+          $('weight-x').textContent = '–'
           word.style.color = 'var(--muted)'
-          $('share-now').textContent = ''
-          if (state !== 'on') {
-            word.textContent = 'off'
-            $('share-hint').textContent =
-              'Compare with the Tor network: run Actions → Enable network comparison. Downloads public relay data once a day.'
-          } else if (n.updated && n.fraction == null) {
+          $('weight-now').textContent = ''
+          if (n && n.validAfter) {
             word.textContent = 'not listed yet'
-            $('share-hint').textContent =
-              'This relay was not in the last relay list (new relays take a few days). Checked ' +
-              new Date(n.updated).toLocaleString() +
-              '.'
+            $('weight-hint').textContent =
+              'This relay is not in the consensus of ' +
+              consensusTime(n.validAfter) +
+              ' yet (new relays take a few hours to days).'
           } else {
             word.textContent = 'waiting for data'
-            $('share-hint').textContent = n.attempted
-              ? 'Last download attempt ' +
-                new Date(n.attempted).toLocaleString() +
-                '; the next try is within the hour.'
-              : 'The first download runs once Tor is up.'
+            $('weight-hint').textContent =
+              'Shown once Tor has fetched a consensus and knows its fingerprint.'
           }
           return
         }
@@ -897,15 +890,15 @@
           v === 0 ? '0' : v < 0.01 ? v.toPrecision(1) : v.toPrecision(2)
         fill.setAttribute('stroke-dasharray', `${sharePos(x)} 200`)
         fill.setAttribute('opacity', sharePos(x) > 0 ? '1' : '0')
-        $('share-x').textContent = '×' + (x >= 10 ? Math.round(x) : sig(x))
+        $('weight-x').textContent = '×' + (x >= 10 ? Math.round(x) : sig(x))
         word.textContent =
           x >= 1.25 ? 'above avg' : x >= 0.8 ? 'average' : 'below avg'
         word.style.color =
           x >= 1.25 ? 'var(--ok)' : x >= 0.8 ? 'var(--ink)' : 'var(--muted)'
-        $('share-now').textContent = `${sig(perM)} per M of weight`
-        $('share-hint').textContent =
+        $('weight-now').textContent = `${sig(perM)} per M of weight`
+        $('weight-hint').textContent =
           (n.middle != null ? `middle ${sig(n.middle * 1e6)} per M · ` : '') +
-          `vs ${count(n.relays)} relays · relay list ${new Date(n.updated).toLocaleString()}`
+          `vs ${count(n.relays)} relays · consensus ${consensusTime(n.validAfter)}`
       }
 
       function groups() {
@@ -1088,7 +1081,7 @@
         sampleRate(s)
         render(s)
         renderGauge(null)
-        renderShare(await load('network.json'), s)
+        renderShare(s.network, s)
       }
       async function refreshHistory() {
         const h = await load('history.json')
