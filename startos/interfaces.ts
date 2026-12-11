@@ -27,6 +27,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   // Tor's OR protocol is TLS it negotiates itself, so the port is passed through as is.
   const orOrigin = await sdk.MultiHost.of(effects, orHostId).bindPort(orPort, {
     protocol: null,
+    transport: 'tcp',
     preferredExternalPort: orPort,
     addSsl: null,
     secure: { ssl: false },
@@ -51,6 +52,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     obfs4Port,
     {
       protocol: null,
+      transport: 'tcp',
       preferredExternalPort: obfs4Port,
       addSsl: null,
       secure: { ssl: false },

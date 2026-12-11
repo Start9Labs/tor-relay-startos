@@ -69,11 +69,28 @@ export class HistoryRecorder {
 
   constructor(private readonly effects: T.Effects) {}
 
-  async sample(read: number | null, written: number | null) {
-    if (read === null || written === null) return
+  async sample(
+    read: number | null,
+    written: number | null,
+    signal: AbortSignal,
+  ) {
+    if (signal.aborted || read === null || written === null) return
     const at = Date.now()
-    const h = (this.history ??=
-      (await historyJson.read().once()) ?? shape.parse({}))
+    if (!this.history || at - this.flushedAt >= FLUSH_MS) {
+      // The first sample sees the previous run's committed totals.
+      await historyJson.update(this.effects, (current) => {
+        if (signal.aborted) return null
+        const history = (this.history ??= current ?? shape.parse({}))
+        this.record(history, at, read, written)
+        this.flushedAt = at
+        return history
+      })
+    } else {
+      this.record(this.history, at, read, written)
+    }
+  }
+
+  private record(h: History, at: number, read: number, written: number) {
     const total = (h.total ??= h.daily.reduce(
       (sum, b) => ({
         read: sum.read + b.read,
@@ -104,10 +121,5 @@ export class HistoryRecorder {
     add(h.daily, at - (at % DAY), dRead, dWritten, rate)
     h.hourly = h.hourly.filter((b) => b.t > at - KEEP_HOURLY)
     h.daily = h.daily.filter((b) => b.t > at - KEEP_DAILY)
-
-    if (at - this.flushedAt >= FLUSH_MS) {
-      this.flushedAt = at
-      await historyJson.write(this.effects, h)
-    }
   }
 }
