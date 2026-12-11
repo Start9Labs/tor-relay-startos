@@ -28,7 +28,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     effects,
     { imageId: 'tor' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'main',
+      volume: sdk.volumes.main,
       subpath: null,
       mountpoint: dataMount,
       readonly: false,
@@ -40,10 +40,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
     status: NodeStatus | null,
     block: string | null,
     network: NetworkShare | null = null,
+    signal?: AbortSignal,
   ) =>
-    statusFile.write(
-      effects,
-      JSON.stringify({
+    statusFile.update(effects, () => {
+      // A stopped probe cannot overwrite the next run's status.
+      if (signal?.aborted) return null
+      return JSON.stringify({
         updated: new Date().toISOString(),
         mode: store?.mode ?? null,
         nickname: store?.nickname ?? null,
@@ -55,8 +57,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
         tor: status,
         /** This relay's share of the consensus weight (relay mode); see consensus.ts. */
         network,
-      }),
-    )
+      })
+    })
 
   const daemons = sdk.Daemons.of(effects).addDaemon('dashboard', {
     subcontainer: sub,
@@ -147,23 +149,23 @@ export const main = sdk.setupMain(async ({ effects }) => {
       exec: { command: ['tor', '-f', `${dataMount}/torrc`], user: 'tor' },
       ready: {
         display: i18n('Tor'),
-        fn: async (): Promise<HealthCheckResult> => {
-          const snapshot = await probe(mode)
-          latest = snapshot?.status ?? null
-          await writeStatus(
-            latest,
-            null,
-            await shares.read(snapshot?.relayFingerprint ?? null),
-          )
-          if (latest)
-            await history.sample(latest.bytesRead, latest.bytesWritten)
-          if (!latest)
+        fn: async (signal): Promise<HealthCheckResult> => {
+          const snapshot = await probe(mode, signal)
+          signal.throwIfAborted()
+          const network = await shares.read(snapshot?.relayFingerprint ?? null)
+          signal.throwIfAborted()
+          const status = snapshot?.status ?? null
+          latest = status
+          await writeStatus(status, null, network, signal)
+          if (status)
+            await history.sample(status.bytesRead, status.bytesWritten, signal)
+          if (!status)
             return { result: 'starting', message: i18n('Waiting for Tor') }
-          if ((latest.bootstrap ?? 0) < 100)
+          if ((status.bootstrap ?? 0) < 100)
             return {
               result: 'loading',
               message: i18n('Bootstrapping ${pct}%', {
-                pct: latest.bootstrap ?? 0,
+                pct: status.bootstrap ?? 0,
               }),
             }
           return {

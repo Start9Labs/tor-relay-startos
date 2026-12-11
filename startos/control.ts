@@ -158,10 +158,10 @@ const total = (
     )
     .reduce((sum, s) => sum + s.value, 0)
 
-async function readMetrics(): Promise<Sample[] | null> {
+async function readMetrics(signal: AbortSignal): Promise<Sample[] | null> {
   try {
     const res = await fetch(`http://127.0.0.1:${metricsPort}/metrics`, {
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     })
     return res.ok ? parseMetrics(await res.text()) : null
   } catch {
@@ -218,7 +218,9 @@ const str = (reply: string, key: string) => {
 
 export async function probe(
   mode: Mode,
+  signal: AbortSignal,
 ): Promise<{ status: NodeStatus; relayFingerprint: string | null } | null> {
+  signal.throwIfAborted()
   const r = await send(
     mode,
     'GETINFO version',
@@ -233,13 +235,14 @@ export async function probe(
     'GETINFO accounting/interval-end',
     ...(mode === 'relay' ? ['GETINFO fingerprint'] : []),
   )
+  signal.throwIfAborted()
   if (r === null || !/^250/m.test(r)) return null
   const boot = r.match(/BOOTSTRAP PROGRESS=(\d+)/)
   const relayFingerprint =
     r.match(/^250-fingerprint=([0-9a-f]{40})\r?$/im)?.[1] ?? null
   const [ns, metrics] = await Promise.all([
     relayFingerprint ? send(mode, `GETINFO ns/id/${relayFingerprint}`) : null,
-    readMetrics(),
+    readMetrics(signal),
   ])
   return {
     relayFingerprint,
